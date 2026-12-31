@@ -78,8 +78,8 @@ Each is a D-Bus activation service (`/usr/share/dbus-1/system-services/`) + polk
 
 ```
 sudo pacman -S --needed \
-  eudev elogind-dinit seatd dbus-dinit \
-  greetd-dinit polkit-dinit upower-dinit \
+  libudev elogind-dinit seatd dbus-dinit \
+  polkit upower \
   networkmanager-dinit bluez-dinit accountsservice \
   pipewire-dinit wireplumber-dinit pipewire-pulse-dinit \
   esettingsd xdg-desktop-portal xdg-desktop-portal-gtk \
