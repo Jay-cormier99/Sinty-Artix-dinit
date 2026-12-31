@@ -104,15 +104,30 @@ sudo dinitctl --offline enable seatd
 ### Build Sinty from source
 
 ```
-git clone https://github.com/singularityos-lab/singularity-desktop.git
-cd singularity-desktop
-git submodule update --init --depth 1
+# 1. Foundation SDK 1.7+
+sudo mkdir -p /opt/foundation
+curl -fsSL "https://github.com/mirkobrombin/foundation-lang/releases/download/v1.7.1/foundation-1.7.1-linux-x86_64.tar.gz" | sudo tar xz --strip-components=1 -C /opt/foundation
 
-# Option A: container build (easiest, matches upstream)
-make APPS=system          # desktop without apps, or APPS=essential/core/all
+# 2. Zig 0.16
+sudo mkdir -p /opt/zig
+curl -fsSL "https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz" | sudo tar xJ --strip-components=1 -C /opt/zig
 
-# Option B: native build (if you have Foundation SDK, clang, zig, etc.)
-# make native APPS=system
+# 3. Build dependencies (Artix package names)
+sudo pacman -S --needed \
+  clang lld bison flex ninja pkgconf gettext curl xz zstd patchelf \
+  python cmake nasm desktop-file-utils \
+  glib2 libxml2 gdk-pixbuf2 libarchive cairo libdisplay-info libdrm \
+  libegl libepoxy libfido2 fontconfig freetype2 fuse3 mesa libgcrypt \
+  gnutls libgphoto2 gst-plugins-base gst-plugins-good harfbuzz libinput \
+  libjpeg-turbo json-glib lcms2 libliftoff pam pango libpeas pipewire \
+  pixman libpng libpulse librsvg libsane seatd libsecret libsodium \
+  sqlite openssl libtiff vulkan-icd-loader wayland libwebp libxcb \
+  libxkbcommon zstd nettle gtk4 libxkbregistry sassc
+
+# 4. Build
+cd ~/singularity-desktop
+export PATH=/opt/foundation/bin:/opt/zig:$PATH
+make native APPS=system
 ```
 
 The build produces a staged tree in `build/root/`.
