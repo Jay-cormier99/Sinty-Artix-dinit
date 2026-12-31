@@ -160,7 +160,7 @@ Log out of Plasma, select **"Sinty Desktop"** from the SDDM session list. No Sin
 
 No changes needed. Artix's `system-login` includes `pam_elogind.so` and `pam_rundir.so`.
 
-To enable Sinty greeder (greetd)
+To enable Sinty greeter (greetd)
 
 ```
 # 1. Install greetd
