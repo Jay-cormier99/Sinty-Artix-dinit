@@ -2,6 +2,8 @@
 
 ## What Sinty is
 
+## https://sinty.dev/
+
 **Sinty Desktop** (packages still named `singularity-*`) is a Wayland desktop environment by Mirko Brombin (Vanilla OS founder). Written in Foundation language on a labwc compositor fork, with `sit`/`libsinty` toolkits. Current release: **2026.12.70** (release candidate).
 
 Key repos:
