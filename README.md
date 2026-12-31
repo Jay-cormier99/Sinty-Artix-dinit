@@ -160,6 +160,47 @@ Log out of Plasma, select **"Sinty Desktop"** from the SDDM session list. No Sin
 
 No changes needed. Artix's `system-login` includes `pam_elogind.so` and `pam_rundir.so`.
 
+To enable Sinty greeder (greetd)
+
+```
+# 1. Install greetd
+sudo pacman -S greetd
+
+# 2. Create greeter user (from sysusers.d config)
+sudo useradd --system --user-group \
+  --home-dir /var/lib/singularity-greeter \
+  --shell /usr/bin/nologin \
+  --comment "Singularity login screen" \
+  singularity-greeter
+
+# 3. Add groups for DRM/seat access
+sudo usermod -a -G video,render,input singularity-greeter
+
+# 4. Create directories (from tmpfiles.d config)
+sudo install -d -m750 -o singularity-greeter -g singularity-greeter /var/lib/singularity-greeter
+sudo install -d -m755 /var/lib/singularity
+
+# 5. Create dinit service for greetd with Sinty config
+sudo tee /etc/dinit.d/singularity-greeter > /dev/null << 'EOF'
+type = process
+command = /usr/bin/greetd --config /usr/share/singularity/greetd.toml
+depends-on = dbus
+depends-on = elogind
+before = login.target
+log-type = file
+logfile = /var/log/dinit/singularity-greeter.log
+smooth-recovery = true
+EOF
+
+# 6. Swap SDDM → Sinty greeter
+sudo dinitctl --offline disable sddm
+sudo dinitctl --offline enable singularity-greeter
+
+# 7. Reboot
+sudo reboot
+```
+
+
 ## Summary of all fixes
 
 #	Issue	Fix
