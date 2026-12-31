@@ -138,9 +138,9 @@ rm -rf build/root/usr/lib/systemd
 ```
 sudo rsync -aK --chown=root:root build/root/ /
 sudo ldconfig
-glib-compile-schemas /usr/share/glib-2.0/schemas
-gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor
-update-desktop-database -q /usr/share/applications
+sudo glib-compile-schemas /usr/share/glib-2.0/schemas
+sudo gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor
+sudo update-desktop-database -q /usr/share/applications
 ```
 
 ### Create greeter user (replaces sysusers/tmpfiles)
