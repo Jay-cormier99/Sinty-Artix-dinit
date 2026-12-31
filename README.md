@@ -122,7 +122,7 @@ sudo pacman -S --needed \
   libjpeg-turbo json-glib lcms2 libliftoff pam pango libpeas pipewire \
   pixman libpng libpulse librsvg libsane seatd libsecret libsodium \
   sqlite openssl libtiff vulkan-icd-loader wayland libwebp libxcb \
-  libxkbcommon zstd nettle gtk4 libxkbregistry sassc
+  libxkbcommon zstd nettle gtk4 sassc
 
 # 4. Build
 cd ~/singularity-desktop
