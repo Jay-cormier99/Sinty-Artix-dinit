@@ -77,6 +77,7 @@ Each is a D-Bus activation service (`/usr/share/dbus-1/system-services/`) + polk
 ### Prerequisites (Artix packages)
 
 ```
+sudo pacman -R blocaled
 sudo pacman -S --needed \
   libudev elogind-dinit seatd dbus-dinit \
   polkit upower \
