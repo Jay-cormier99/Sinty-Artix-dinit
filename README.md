@@ -121,6 +121,7 @@ sudo cp -a ~/sinty-libs/* /usr/lib/sinty-compat/
 # Patch RPATH on affected binaries
 sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/sinty-compositor
 sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/singularity-desktop
+sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/libexec/xdg-desktop-portal-singularity
 
 # Verify no missing libraries remain
 ldd /usr/bin/sinty-compositor 2>&1 | grep "not found"
