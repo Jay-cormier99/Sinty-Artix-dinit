@@ -217,6 +217,85 @@ sudo reboot
 11	blocaled/esettingsd conflict	Remove blocaled, install esettingsd
 12	Greeter	Use SDDM session instead of Sinty greeter
 
+## Software
+
+## Installing the Full App Suite
+
+The `APPS=system` build gives you just the desktop shell. To add all first-party apps:
+
+### Build
+
+```
+cd ~/singularity-desktop
+make APPS=all
+```
+
+The build caches completed components — only new apps are compiled. With `-j 1` this takes several hours (60+ programs).
+
+### Post-build steps
+
+```
+# 1. Strip systemd files (new build regenerates them)
+rm -rf build/root/usr/lib/systemd
+
+# 2. Install
+sudo rsync -aK --chown=root:root build/root/ /
+sudo ldconfig
+sudo glib-compile-schemas /usr/share/glib-2.0/schemas
+sudo gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor
+sudo update-desktop-database -q /usr/share/applications
+
+# 3. Re-apply RPATH on core binaries (rsync overwrites patches)
+sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/sinty-compositor
+sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/singularity-desktop
+```
+
+### Library compatibility for app binaries
+
+App binaries have the same Debian-vs-Artix library mismatches. Copy additional libs from the container and patch RPATH on all binaries:
+
+```
+# Copy additional missing libraries
+podman run --rm -v /home/$USER/sinty-libs:/output:Z localhost/singularity-build:latest bash -c '
+  cp -a /usr/lib/x86_64-linux-gnu/libsodium.so.23* /output/ 2>/dev/null
+  cp -a /usr/lib/x86_64-linux-gnu/libfido2.so.1* /output/ 2>/dev/null
+  cp -a /usr/lib/x86_64-linux-gnu/libnettle.so.8* /output/ 2>/dev/null
+  cp -a /usr/lib/x86_64-linux-gnu/libcbor.so* /output/ 2>/dev/null
+'
+
+sudo cp -a /home/$USER/sinty-libs/* /usr/lib/sinty-compat/
+
+# Patch RPATH on ALL Sinty binaries
+for f in /usr/bin/singularity-* /usr/bin/sinty-* /usr/libexec/singularity-* /usr/libexec/sinty-*; do
+  [ -x "$f" ] && sudo patchelf --add-rpath /usr/lib/sinty-compat "$f" 2>/dev/null
+done
+
+# Refresh linker cache
+sudo ldconfig
+
+# Verify — should be clean
+for f in /usr/bin/singularity-* /usr/bin/sinty-* /usr/libexec/singularity-* /usr/libexec/sinty-*; do
+  [ -x "$f" ] || continue
+  missing=$(ldd "$f" 2>&1 | grep "not found")
+  [ -n "$missing" ] && echo "=== $f ===" && echo "$missing"
+done
+```
+
+### Libraries required (Debian 13 builds in `/usr/lib/sinty-compat/`)
+
+Library	Needed by
+libdisplay-info.so.2	compositor
+libliftoff.so.0	compositor
+libxml2.so.2	nearly all apps
+libpeas-2.so.0	shell, photos
+libsodium.so.23	backups, keyring
+libfido2.so.1	browser
+libnettle.so.8	database
+libcbor.so.0.10	browser (via libfido2)
+
+If `ldd` shows additional missing libraries for any binary, copy those from the container too using the same `podman run ... cp` pattern.
+
+
 ## Caveats
 
 - **Compat libs are Debian 13 builds** — they'll need updating if Sinty updates its dependencies
