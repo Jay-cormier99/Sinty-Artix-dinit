@@ -84,7 +84,8 @@ sudo pacman -S --needed \
   networkmanager-dinit bluez-dinit accountsservice \
   pipewire-dinit wireplumber-dinit pipewire-pulse-dinit \
   esettingsd xdg-desktop-portal xdg-desktop-portal-gtk \
-  xorg-xwayland base-devel git meson ninja podman clang
+  xorg-xwayland base-devel git meson ninja podman clang \
+  lld sane
 ```
 
 # Create seatd service file (not shipped by the Artix package)
