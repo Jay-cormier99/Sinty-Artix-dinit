@@ -87,13 +87,18 @@ sudo pacman -S --needed \
   xorg-xwayland base-devel git meson ninja
 ```
 
-Enable the dinit services:
+# Create seatd service file (not shipped by the Artix package)
 
 ```
+sudo tee /etc/dinit.d/seatd > /dev/null << 'EOF'
+type = process
+command = /usr/bin/seatd
+EOF
+
+# Enable services at boot
 sudo dinitctl --offline enable elogind
 sudo dinitctl --offline enable dbus
 sudo dinitctl --offline enable seatd
-# ... etc for the others you need
 ```
 
 ### Build Sinty from source
