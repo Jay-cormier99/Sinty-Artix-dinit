@@ -1,307 +1,186 @@
-# Sinty Desktop on Artix (dinit) — Build & systemd Removal Guide
+# Sinty Desktop on Artix (dinit), from the Arch packages
 
-_Tested on Artix Linux with dinit + KDE Plasma (SDDM), kernel 7.3.11-artix1_
+> **Status: installs and runs; testing in progress.** Update each checkbox under [Test results](#test-results) as you go.
 
-## What Sinty is
+Runs [Sinty Desktop](https://sinty.dev/) (packages named `singularity-*`, release candidate) on Artix Linux with dinit and elogind, using upstream's [Arch repository](https://github.com/singularityos-lab/packaging). No container build, no manual `rsync` into `/`.
 
-**Sinty Desktop** (packages still named `singularity-*`) is a Wayland desktop environment by Mirko Brombin (Vanilla OS founder). Written in Foundation language on a labwc compositor fork, with `sit`/`libsinty` toolkits. Current release: **2026.12.70** (release candidate).
+This is an unofficial port. Upstream does not list Artix as supported.
 
-https://sinty.dev/
+**Base system:** fresh Artix dinit + KDE Plasma (SDDM). Plasma stays installed. Take a VM snapshot before you start.
 
-Key repos:
+## 1. Update
 
-- `singularityos-lab/singularity-desktop` — meta repo, Makefile
-- `singularityos-lab/packaging` — distro packaging
-- `singularityos-lab/singularity-session` — session manager
-
-## Build options
-
-Method	Command	Notes
-Prebuilt Arch repo	add [singularity] repo	Pulls systemd-libs — won't work on Artix as-is
-Container build	make (needs podman)	Only viable source build path. Needs OOM fix + library compat fixes
-Native build	make native	❌ Does not work — hardcodes /opt/gtk, /opt/compositor container paths
-cpak	cpak install ...	Self-contained, also uses containers
-
-## Prerequisites
-
+```sh
+sudo pacman -Syu
 ```
-# Remove conflicting package (owns locale1 D-Bus files)
+
+Reboot if the kernel was updated.
+
+## 2. Add the Sinty repository
+
+Done by hand instead of upstream's `install.sh`, which does not check for dinit and installs with `--noconfirm`.
+
+```sh
+curl -fsSLO https://singularityos-lab.github.io/packaging/singularity.asc
+sudo pacman-key --add singularity.asc
+sudo pacman-key --lsign-key 37A15C7E45B823911FCB3DB11C8DAC43A15DE1C8
+printf '\n[singularity]\nServer = https://github.com/singularityos-lab/packaging/releases/download/archlinux\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Sy
+```
+
+## 3. Enable Arch `extra`
+
+`inter-font` is not available from the default Artix repositories. Keep `[extra]` below all Artix repositories, and do **not** enable Arch `[core]`.
+
+```sh
+sudo pacman -S --needed artix-archlinux-support
+sudo pacman-key --populate archlinux
+printf '\n[extra]\nInclude = /etc/pacman.d/mirrorlist-arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu
+```
+
+## 4. Check dependencies before installing
+
+Many of the packages depend on `systemd-libs`, which `artix-archlinux-support` (step 3) declares that it provides. This satisfies pacman only; it does not supply systemd itself. **Do not install real systemd.**
+
+```sh
+pacman -Si libelogind libudev | grep -E '^(Name|Provides)'
+pacman -Sp --print-format '%r/%n' singularity-desktop | tee sinty-plan.txt
+grep -E '/(systemd|systemd-libs)$' sinty-plan.txt
+```
+
+- The last command should print nothing.
+- If the second command fails, record the exact error and stop.
+- Do not use `-Rdd` or `--nodeps` to force it.
+
+## 5. Install
+
+```sh
+sudo pacman -S singularity-desktop
+```
+
+Read the transaction before confirming. Stop if it removes `elogind`, `libelogind`, `udev`, `libudev` or any `dinit` package.
+
+For the shell without the applications, install `singularity-core` instead.
+
+## 6. Artix additions
+
+`blocaled` owns files that `esettingsd` also ships, so remove it first.
+
+```sh
 sudo pacman -R blocaled
-
-# Install required packages
-sudo pacman -S --needed \
-  libudev elogind-dinit dbus-dinit \
-  polkit upower \
-  networkmanager-dinit bluez-dinit accountsservice \
-  pipewire-dinit wireplumber-dinit pipewire-pulse-dinit \
-  esettingsd xdg-desktop-portal xdg-desktop-portal-gtk \
-  xorg-xwayland base-devel git meson ninja podman patchelf \
-  gst-plugins-base gst-plugins-good gst-inspect-1.0 opusenc \
-  webkitgtk-6.0 xdg-dbus-proxy
+sudo pacman -S --needed webkitgtk-6.0 xdg-dbus-proxy gst-plugins-base gst-plugins-good esettingsd
 ```
 
-**Artix package name corrections:**
+- `webkitgtk-6.0`, `xdg-dbus-proxy`: web content. The Sinty browser still does not work with these (see [Known issues](#known-issues)).
+- `gst-plugins-*`: audio recording (`opusenc`).
+- `esettingsd`: hostname, time and locale services. The Arch repository has no Sinty replacement for these.
 
-- `libudev` (not `eudev`) — provides `libudev.so.1`
-- `polkit` (not `polkit-dinit`) — no separate dinit variant
-- `upower` (not `upower-dinit`) — no separate dinit variant
-- `sane` (not `libsane`) — scanner support
-- `libxkbregistry` — part of `libxkbcommon`, not separate
-- **No `seatd`** — libseat falls back to elogind backend
+Systemd unit files shipped by the packages are left in place. dinit ignores them.
 
-Enable core services:
+Do **not** enable `seatd` (libseat uses elogind) or the packaged `greetd` service (SDDM stays the login screen unless you do step 9).
 
-```
-sudo dinitctl --offline enable elogind
-sudo dinitctl --offline enable dbus
-```
+## 7. Check for missing libraries
 
-Add user to required groups:
+Covers every installed file from the Sinty repository, including the portal.
 
-```
-sudo usermod -a -G render,input,seat,video $USER
+```sh
+pacman -Slq singularity | xargs pacman -Qlq 2>/dev/null | while read -r f; do
+  [ -f "$f" ] || continue
+  m=$(ldd "$f" 2>/dev/null | grep 'not found') && printf '%s\n%s\n' "$f" "$m"
+done
 ```
 
-Log out and back in for group changes to take effect.
+No output is the goal.
 
-## Build from source (container)
+## 8. Log in
 
-```
-git clone https://github.com/singularityos-lab/singularity-desktop.git
-cd singularity-desktop
-git submodule update --init --depth 1
+Reboot, then pick the Sinty session in SDDM.
 
-# Fix OOM: patch ALL ninja invocations to single-threaded
-sed -i 's|ninja -C |ninja -j 1 -C |g' subprojects/packaging/build/Containerfile
+Logs: `~/.local/state/singularity/`
 
-# Build (slow — single-threaded, GTK alone has 3400 targets)
-make APPS=system
-```
+If the session fails on a permissions error, check your groups and, if needed, run `sudo usermod -aG video,render,input "$USER"`, then log in again.
 
-## Strip systemd files
+## 9. Optional: Sinty greeter instead of SDDM
 
-```
-rm -rf build/root/usr/lib/systemd
-```
+> **Not tested with this method.** Take a VM snapshot first, and do this only after the Sinty session works from SDDM.
 
-This removes:
+`greetd` and the `singularity-greeter` user come with the packages. Check them:
 
-- `usr/lib/systemd/system/singularity-greeter.service`
-- `usr/lib/systemd/user/singularity-session.target`
-
-## Install
-
-```
-sudo rsync -aK --chown=root:root build/root/ /
-sudo ldconfig
-sudo glib-compile-schemas /usr/share/glib-2.0/schemas
-sudo gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor
-sudo update-desktop-database -q /usr/share/applications
+```sh
+pacman -Q greetd singularity-greeter
+id singularity-greeter
+ls -ld /var/lib/singularity-greeter /var/lib/singularity
 ```
 
-## Library compatibility fixes (REQUIRED)
+The user should be in `video`, `render` and `input`, and both folders should exist. Fix only what is missing:
 
-The container builds against Debian 13 library versions. Artix has newer/different sonames. Four libraries must be copied from the container and the binaries patched to find them.
-
-```
-# Create compat lib directory and staging area
-sudo mkdir -p /usr/lib/sinty-compat
-mkdir -p ~/sinty-libs
-
-# Copy missing libraries from the build container
-# (image name is localhost/singularity-build:latest)
-podman run --rm -v ~/sinty-libs:/output:Z localhost/singularity-build:latest bash -c '
-  cp -a /usr/lib/x86_64-linux-gnu/libdisplay-info.so* /output/
-  cp -a /usr/lib/x86_64-linux-gnu/libliftoff.so.0* /output/ 2>/dev/null
-  cp -a /usr/lib/x86_64-linux-gnu/libxml2.so.2* /output/ 2>/dev/null
-  cp -a /usr/lib/x86_64-linux-gnu/libpeas-2.so* /output/ 2>/dev/null
-'
-
-# Move to system location
-sudo cp -a ~/sinty-libs/* /usr/lib/sinty-compat/
-
-# Patch RPATH on affected binaries
-sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/sinty-compositor
-sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/singularity-desktop
-sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/libexec/xdg-desktop-portal-singularity
-
-# Verify no missing libraries remain
-ldd /usr/bin/sinty-compositor 2>&1 | grep "not found"
-ldd /usr/bin/singularity-desktop 2>&1 | grep "not found"
-```
-
-If `ldd` still shows missing libraries, copy those too from the container (they're dependencies of the above).
-
-## Disable seatd (use elogind backend)
-
-seatd's socket has root-only permissions that block the compositor. libseat can use elogind's D-Bus backend instead:
-
-```
-# seatd is not enabled by default — ensure it stays disabled
-sudo dinitctl --offline disable seatd 2>/dev/null || true
-```
-
-Reboot. libseat will use elogind's `org.freedesktop.login1` D-Bus interface.
-
-## Login
-
-Log out of Plasma, select **"Sinty Desktop"** from the SDDM session list. No Sinty greeter needed.
-
-## Session startup on Artix
-
-1. `singularity-session compositor` → launches labwc wrapped in `dbus-run-session`
-2. No `$XDG_RUNTIME_DIR/systemd/private` → non-managed mode
-3. Audio started directly as child processes (pipewire/wireplumber)
-4. `systemctl --user` calls fail silently (harmless)
-5. Shell (`singularity-desktop`) supervised by session manager
-
-## D-Bus services
-
-`esettingsd` provides `hostname1`/`timedate1`/`locale1`. Replaces `blocaled` (which only covered `locale1`).
-
-## PAM
-
-No changes needed. Artix's `system-login` includes `pam_elogind.so` and `pam_rundir.so`.
-
-To enable Sinty greeter (greetd)
-
-```
-# 1. Install greetd
-sudo pacman -S greetd
-
-# 2. Create greeter user (from sysusers.d config)
-sudo useradd --system --user-group \
-  --home-dir /var/lib/singularity-greeter \
-  --shell /usr/bin/nologin \
-  --comment "Singularity login screen" \
-  singularity-greeter
-
-# 3. Add groups for DRM/seat access
-sudo usermod -a -G video,render,input singularity-greeter
-
-# 4. Create directories (from tmpfiles.d config)
+```sh
+sudo usermod -aG video,render,input singularity-greeter
 sudo install -d -m750 -o singularity-greeter -g singularity-greeter /var/lib/singularity-greeter
 sudo install -d -m755 /var/lib/singularity
+```
 
-# 5. Create dinit service for greetd with Sinty config
+The greeter uses tty1. Check which console services are running:
+
+```sh
+sudo dinitctl list | grep -i tty
+```
+
+Create the service:
+
+```sh
 sudo tee /etc/dinit.d/singularity-greeter > /dev/null << 'EOF'
 type = process
 command = /usr/bin/greetd --config /usr/share/singularity/greetd.toml
 depends-on = dbus
-depends-on = elogind
-before = login.target
+depends-on = logind
+depends-on = login.target
 log-type = file
 logfile = /var/log/dinit/singularity-greeter.log
 smooth-recovery = true
 EOF
+```
 
-# 6. Swap SDDM → Sinty greeter
+Swap SDDM for the greeter and reboot:
+
+```sh
 sudo dinitctl --offline disable sddm
 sudo dinitctl --offline enable singularity-greeter
-
-# 7. Reboot
 sudo reboot
 ```
 
+**Recovery:** on a black screen, press Ctrl+Alt+F2, log in and run:
 
-## Summary of all fixes
-
-#	Issue	Fix
-1	Container OOM (ninja parallelism)	sed all ninja invocations to -j 1
-2	libdisplay-info.so.2 missing	Copy from container to /usr/lib/sinty-compat/, patch RPATH
-3	libliftoff.so.0 missing	Same
-4	libxml2.so.2 missing	Same
-5	libpeas-2.so.0 missing	Same
-6	systemd-libs package dep	Satisfied by libudev (provides libudev.so.1)
-7	singularity-greeter.service (systemd unit)	Delete from staged tree
-8	singularity-session.target (systemd user unit)	Delete from staged tree
-9	seatd socket permission denied	Disable seatd, use elogind backend
-10	Missing user groups	usermod -a -G render,input,seat,video
-11	blocaled/esettingsd conflict	Remove blocaled, install esettingsd
-12	Greeter	Use SDDM session instead of Sinty greeter
-
-## Software
-
-## Installing the Full App Suite
-
-The `APPS=system` build gives you just the desktop shell. To add all first-party apps:
-
-### Build
-
-```
-cd ~/singularity-desktop
-make APPS=all
+```sh
+sudo dinitctl --offline disable singularity-greeter
+sudo dinitctl --offline enable sddm
+sudo reboot
 ```
 
-The build caches completed components — only new apps are compiled. With `-j 1` this takes several hours (60+ programs).
+## Test results
 
-### Post-build steps
+- [x] Session starts from SDDM
+- [x] File open and import (Reader, Lettere, Montage, Video Editor)
+- [x] Illustration opens an existing file
+- [x] Audio playback and recording
+- [ ] Browser loads a page
+- [ ] Machines creates and boots a VM
+- [ ] Network, Bluetooth, power settings
+- [ ] Date, time, language and hostname settings
+- [ ] Lock screen, logout, reboot, shutdown
+- [x] Sinty greeter (optional)
 
-```
-# 1. Strip systemd files (new build regenerates them)
-rm -rf build/root/usr/lib/systemd
+## Known issues
 
-# 2. Install
-sudo rsync -aK --chown=root:root build/root/ /
-sudo ldconfig
-sudo glib-compile-schemas /usr/share/glib-2.0/schemas
-sudo gtk-update-icon-cache -q -f -t /usr/share/icons/hicolor
-sudo update-desktop-database -q /usr/share/applications
+- Browser (`singularity-browser`) opens but never loads or searches. The earlier source build behaved the same. Workaround: use another browser, such as `epiphany`.
 
-# 3. Re-apply RPATH on core binaries (rsync overwrites patches)
-sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/sinty-compositor
-sudo patchelf --add-rpath /usr/lib/sinty-compat /usr/bin/singularity-desktop
-```
+## Uninstall
 
-### Library compatibility for app binaries
+If you enabled the Sinty greeter, switch back to SDDM first (see [step 9](#9-optional-sinty-greeter-instead-of-sddm)). Log into Plasma, then:
 
-App binaries have the same Debian-vs-Artix library mismatches. Copy additional libs from the container and patch RPATH on all binaries:
-
-```
-# Copy additional missing libraries
-podman run --rm -v /home/$USER/sinty-libs:/output:Z localhost/singularity-build:latest bash -c '
-  cp -a /usr/lib/x86_64-linux-gnu/libsodium.so.23* /output/ 2>/dev/null
-  cp -a /usr/lib/x86_64-linux-gnu/libfido2.so.1* /output/ 2>/dev/null
-  cp -a /usr/lib/x86_64-linux-gnu/libnettle.so.8* /output/ 2>/dev/null
-  cp -a /usr/lib/x86_64-linux-gnu/libcbor.so* /output/ 2>/dev/null
-'
-
-sudo cp -a /home/$USER/sinty-libs/* /usr/lib/sinty-compat/
-
-# Patch RPATH on ALL Sinty binaries
-for f in /usr/bin/singularity-* /usr/bin/sinty-* /usr/libexec/singularity-* /usr/libexec/sinty-*; do
-  [ -x "$f" ] && sudo patchelf --add-rpath /usr/lib/sinty-compat "$f" 2>/dev/null
-done
-
-# Refresh linker cache
-sudo ldconfig
-
-# Verify — should be clean
-for f in /usr/bin/singularity-* /usr/bin/sinty-* /usr/libexec/singularity-* /usr/libexec/sinty-*; do
-  [ -x "$f" ] || continue
-  missing=$(ldd "$f" 2>&1 | grep "not found")
-  [ -n "$missing" ] && echo "=== $f ===" && echo "$missing"
-done
+```sh
+sudo pacman -Rns singularity-desktop
 ```
 
-### Libraries required (Debian 13 builds in `/usr/lib/sinty-compat/`)
-
-Library	Needed by
-libdisplay-info.so.2	compositor
-libliftoff.so.0	compositor
-libxml2.so.2	nearly all apps
-libpeas-2.so.0	shell, photos
-libsodium.so.23	backups, keyring
-libfido2.so.1	browser
-libnettle.so.8	database
-libcbor.so.0.10	browser (via libfido2)
-
-If `ldd` shows additional missing libraries for any binary, copy those from the container too using the same `podman run ... cp` pattern.
-
-
-## Caveats
-
-- **Compat libs are Debian 13 builds** — they'll need updating if Sinty updates its dependencies
-- Sinty is a release candidate with limited testing outside Sinty OS
-- The container image (`localhost/singularity-build:latest`, ~2.8 GB) is needed for the library copy step — keep it around
-- Session logs at `~/.local/state/singularity/` (`labwc.log`, `desktop.log`, `runs/`) for debugging
+Remove the `[singularity]` block from `/etc/pacman.conf`, then run `sudo pacman -Sy`.
