@@ -36,7 +36,8 @@ sudo pacman -S --needed \
   pipewire-dinit wireplumber-dinit pipewire-pulse-dinit \
   esettingsd xdg-desktop-portal xdg-desktop-portal-gtk \
   xorg-xwayland base-devel git meson ninja podman patchelf \
-  gst-plugins-base gst-plugins-good gst-inspect-1.0 opusenc
+  gst-plugins-base gst-plugins-good gst-inspect-1.0 opusenc \
+  webkitgtk-6.0 xdg-dbus-proxy
 ```
 
 **Artix package name corrections:**
