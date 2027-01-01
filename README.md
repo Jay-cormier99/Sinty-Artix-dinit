@@ -35,7 +35,8 @@ sudo pacman -S --needed \
   networkmanager-dinit bluez-dinit accountsservice \
   pipewire-dinit wireplumber-dinit pipewire-pulse-dinit \
   esettingsd xdg-desktop-portal xdg-desktop-portal-gtk \
-  xorg-xwayland base-devel git meson ninja podman patchelf
+  xorg-xwayland base-devel git meson ninja podman patchelf \
+  gst-plugins-base gst-plugins-good gst-inspect-1.0 opusenc
 ```
 
 **Artix package name corrections:**
